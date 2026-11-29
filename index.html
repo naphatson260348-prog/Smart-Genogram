@@ -1,0 +1,50 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smart Genogram</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:Sarabun,sans-serif;color:#e9edff;background:radial-gradient(ellipse at top right,#38215f,transparent 60%),#0b1226;min-height:100vh}header,main{max-width:1200px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}h1{margin:0;font-size:30px}small,p{color:#aebbd9}nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px}button{cursor:pointer;border:1px solid #6573a4;border-radius:12px;padding:11px 17px;background:#263356;color:white;font:inherit}button:hover,button.active{background:linear-gradient(120deg,#6755ce,#b64b9d)}.panel,.metric{background:#ffffff0b;border:1px solid #ffffff25;border-radius:20px;padding:22px;box-shadow:0 12px 35px #0003;margin-bottom:18px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:15px}.metric strong{display:block;font-size:36px;color:#c4b5fd}label{display:block;color:#c4cdea}input,select,textarea{display:block;width:100%;background:#101a32;color:white;border:1px solid #485577;border-radius:10px;padding:11px;font:inherit;margin:6px 0 15px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:12px;border-bottom:1px solid #ffffff20}.scroll{overflow:auto}.bar{background:#293653;border-radius:8px;height:14px;margin:8px 0 20px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#818cf8,#f472b6);border-radius:8px}svg{min-width:650px;width:100%}#status{color:#f9d38b}h2{margin-top:0}button:disabled{opacity:.5}</style><body><header><div><small>PRIMARY CARE • DIGITAL HEALTH</small><h1>Smart Genogram</h1><p>ระบบสุขภาพครอบครัว | รพ.สต.</p></div><span id="status" role="status">ยังไม่เชื่อมต่อ Google Sheets</span></header><main><nav id="nav"></nav><section id="view"></section></main><script>
+const API_URL='https://script.google.com/macros/s/AKfycbyjdyGm46MN2subqSS9ACEZ5wmKheFE0iujK87TGU4PZ_PtL0qW5KFEC6WJdv1HRdEx/exec';
+const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let page=0,edit=null,busy=false,connected=false,selected='';let data=null;const tabs=['Dashboard','ครอบครัว','สมาชิก','ผังเครือญาติ','เยี่ยมบ้าน'];function go(i){page=i;edit=null;render()}function options(a,v){return a.map(([k,n])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`).join('')}function field(k,n,v='',opts=null,type='text'){return `<label>${n}${opts?`<select name="${k}">${options(opts,v)}</select>`:`<input name="${k}" type="${type}" value="${esc(v)}" ${k==='name'?'required':''}>`}</label>`}const fam=()=>[['','เลือกครอบครัว'],...data.Families.map(x=>[x.id,x.name])];const people=(f,id)=>[['','ไม่ระบุ'],...data.Members.filter(x=>x.family===f&&x.id!==id).map(x=>[x.id,x.name])];function render(){ $('nav').innerHTML=tabs.map((t,i)=>`<button class="${i===page?'active':''}" onclick="go(${i})">${t}</button>`).join('');if(!connected){$('view').innerHTML=typeof google==='undefined'||!google.script?.run
+  ? `<div class="panel"><p>เปิดระบบผ่านบัญชี Google เพื่อเข้าถึงข้อมูลในชีต</p><a style="color:#e9edff" href="${API_URL}" target="_top">เปิด Smart Genogram</a></div>`
+  : '<div class="panel"><p id="connectionMessage">กำลังโหลดข้อมูลจาก Google Sheets…</p><button id="retry" onclick="connect()" hidden>ลองเชื่อมต่ออีกครั้ง</button></div>';return}let h='';if(page===0){let m=data.Members;h='<h2>ภาพรวมสุขภาพชุมชน</h2><div class="grid">'+[['ครอบครัว',data.Families.length],['สมาชิก',m.length],['มีโรคประจำตัว',m.filter(x=>x.disease&&x.disease!=='ไม่มี').length],['ควรคัดกรอง',m.filter(x=>x.screening==='ควรคัดกรอง').length],['บันทึกเยี่ยมบ้าน',data.Visits.length]].map(([a,b])=>`<div class="metric"><small>${a}</small><strong>${b}</strong></div>`).join('')+'</div><div class="panel"><h2>สถานะการคัดกรอง</h2>'+['ควรคัดกรอง','ติดตาม','ตามแผน','ยังไม่ประเมิน'].map(a=>{let n=m.filter(x=>x.screening===a).length;return `${a} · ${n} คน<div class="bar"><i style="width:${n/Math.max(1,m.length)*100}%"></i></div>`}).join('')+'</div>'}else if(page===3){h=`<div class="panel"><h2>ผังเครือญาติ</h2><select onchange="selected=this.value;render()">${options(fam(),selected)}</select><div class="scroll">${diagram()}</div><p>□ ชาย ○ หญิง ◇ อื่น ๆ / ไม่ระบุ • เส้นเชื่อมแสดงความสัมพันธ์ที่บันทึกไว้</p></div>`}else{let t=({1:'Families',2:'Members',4:'Visits'})[page],r=edit||{},f=r.family||selected;h=`<div class="panel"><h2>${edit?'แก้ไข':'เพิ่ม'}ข้อมูล${tabs[page]}</h2><form id="form"><div class="grid">`;if(page===1)h+=field('name','ชื่อครอบครัว',r.name)+field('address','ที่อยู่ / ชุมชน',r.address);else{h+=field('family','ครอบครัว',f,fam());if(page===2)h+=field('name','ชื่อสมาชิก',r.name)+field('sex','เพศ',r.sex,[['ไม่ระบุ','ไม่ระบุ'],['ชาย','ชาย'],['หญิง','หญิง']])+field('age','อายุ (ปี)',r.age,null,'number')+field('father','บิดา',r.father,people(f,r.id))+field('mother','มารดา',r.mother,people(f,r.id))+field('partner','คู่สมรส',r.partner,people(f,r.id))+field('disease','โรคประจำตัว',r.disease)+field('screening','สถานะที่เจ้าหน้าที่ประเมิน',r.screening,['ยังไม่ประเมิน','ควรคัดกรอง','ติดตาม','ตามแผน'].map(x=>[x,x]));else h+=field('date','วันที่เยี่ยม',r.date,null,'date')+field('note','ผลการเยี่ยม',r.note)+field('next','นัดครั้งถัดไป',r.next,null,'date')}h+=`</div><button type="submit">บันทึกข้อมูล</button> <button type="button" onclick="edit=null;render()">ล้างฟอร์ม</button></form></div><div class="panel scroll"><h2>รายการข้อมูล</h2><table><thead><tr>${Object.keys(data[t][0]||{id:0}).filter(k=>k!=='id').map(k=>`<th>${esc(k)}</th>`).join('')}<th>จัดการ</th></tr></thead><tbody>${data[t].map((x,i)=>`<tr>${Object.keys(data[t][0]).filter(k=>k!=='id').map(k=>`<td>${esc(x[k])}</td>`).join('')}<td><button onclick="edit=data['${t}'][${i}];render()">แก้ไข</button></td></tr>`).join('')}</tbody></table></div>`} $('view').innerHTML=h;if($('form')){const form=$('form');if(page===2)form.elements.family.onchange=()=>{edit={...Object.fromEntries(new FormData(form)),id:edit?.id,father:'',mother:'',partner:''};selected=edit.family;render()};form.onsubmit=async e=>{e.preventDefault();if(busy)return;let r=Object.fromEntries(new FormData(form));if(page!==1&&!r.family)return alert('กรุณาเลือกครอบครัว');if(page===2&&(r.age!==''&&(Number(r.age)<0||Number(r.age)>130)))return alert('ตรวจสอบอายุ');if(page===2&&r.father&&r.father===r.mother)return alert('ตรวจสอบความสัมพันธ์');r.id=edit?.id||Array.from(crypto.getRandomValues(new Uint8Array(16)), byte=>byte.toString(16).padStart(2,'0')).join('');await save(({1:'Families',2:'Members',4:'Visits'})[page],r)}}}
+function diagram(){let m=data.Members.filter(x=>x.family===selected);if(!m.length)return '<p>เลือกครอบครัวเพื่อแสดงผัง</p>';let levels={};m.forEach(x=>levels[x.id]=0);for(let i=0;i<m.length;i++)m.forEach(x=>{let p=[x.father,x.mother].filter(k=>k in levels);if(p.length)levels[x.id]=Math.min(m.length,Math.max(...p.map(k=>levels[k]))+1)});let groups={};m.forEach(x=>(groups[levels[x.id]]??=[]).push(x));let w=Math.max(650,...Object.values(groups).map(a=>a.length*160)),pos={};Object.entries(groups).forEach(([l,a])=>a.forEach((x,i)=>pos[x.id]=[(i+1)*w/(a.length+1),65+Number(l)*140]));let lines='',nodes='';m.forEach(x=>{let [a,b]=pos[x.id];[x.father,x.mother].forEach(k=>{if(pos[k]){let [c,d]=pos[k];lines+=`<path d="M${c} ${d+22} V${(b+d)/2} H${a} V${b-22}"/>`}});if(pos[x.partner]&&(x.id<x.partner||m.find(z=>z.id===x.partner)?.partner!==x.id)){let [c,d]=pos[x.partner];lines+=`<path d="M${a} ${b} L${c} ${d}" stroke-dasharray="5 3"/>`}let fill=x.disease&&x.disease!=='ไม่มี'?'#fda4af':'#a5b4fc';nodes+=(x.sex==='ชาย'?`<rect x="${a-22}" y="${b-22}" width="44" height="44" fill="${fill}"/>`:x.sex==='หญิง'?`<circle cx="${a}" cy="${b}" r="22" fill="${fill}"/>`:`<path d="M${a} ${b-24} l24 24 -24 24 -24 -24 Z" fill="${fill}"/>`)+`<text x="${a}" y="${b+4}" fill="#17203a">${esc(x.age)}</text><text x="${a}" y="${b+43}">${esc(x.name)}</text><text x="${a}" y="${b+62}" font-size="12">${esc(x.disease)}</text>`});return `<svg viewBox="0 0 ${w} ${Math.max(...Object.values(levels))*140+145}"><g stroke="#a5b4fc" fill="none" stroke-width="2">${lines}</g><g fill="white" text-anchor="middle" font-size="14">${nodes}</g></svg>`}
+function api(action, extra={}){
+  return new Promise((resolve,reject)=>{
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)
+      .runGenogramAction(action,extra);
+  });
+}
+async function connect(){
+  if(busy)return;
+  busy=true;
+  const status=$('status');
+  status.textContent='กำลังเชื่อมต่อ Google Sheets…';
+  render();
+  try{
+    data=await api('list');
+    connected=true;
+    selected='';
+    status.textContent='เชื่อมต่อ Google Sheets แล้ว';
+    go(0);
+  }catch(error){
+    status.textContent='เชื่อมต่อ Google Sheets ไม่สำเร็จ';
+    $('connectionMessage').textContent=error.message;
+    $('retry').hidden=false;
+  }finally{
+    busy=false;
+  }
+}
+async function save(t,r){
+  if(!connected||busy)return;
+  busy=true;
+  try{
+    data=await api('save',{table:t,record:r});
+    $('status').textContent='เชื่อมต่อ Google Sheets แล้ว';
+    edit=null;
+    render();
+    alert('บันทึกสำเร็จ');
+  }catch(e){
+    $('status').textContent='ติดต่อ Google Sheets ไม่สำเร็จ';
+    alert('บันทึกไม่สำเร็จ: '+e.message);
+  }finally{
+    busy=false;
+  }
+}
+render();if(typeof google!=='undefined'&&google.script?.run)connect();</script></body></html>
